@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eceff5" id="metaTheme">
+<title>Calendar liniar</title>
+<script>
+try{var t=localStorage.getItem('calendar-liniar.theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='light'}
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#eceff5; --card:#ffffff; --card2:#f4f6fb; --wk:#e3e7f0; --hol:#ffdcdc; --holink:#c0262d;
+  --ink:#0f172a; --mut:#64748b; --line:#dfe3ec; --accent:#2563eb; --accent-ink:#fff; --today:#f59e0b;
+  --mw:92px; --gap:3px;
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#080b12; --card:#161d2b; --card2:#111826; --wk:#0d121b; --hol:#3d1b25; --holink:#ff8c98;
+  --ink:#e8edf6; --mut:#8d9bb2; --line:#273248; --accent:#6aa5ff; --accent-ink:#071022; --today:#fbbf24;
+}
+@media (max-width:600px){ :root{--mw:44px} .cal{--cw:max(40px,calc((100vw - var(--mw) - 28px) / var(--cols) - var(--gap)))} .full{display:none!important} .short{display:inline!important} }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
+  font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:7px 12px;cursor:pointer}
+.btn:active{transform:scale(.97)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.ic{border:none;background:none;cursor:pointer;font-size:17px;padding:6px 8px;color:var(--mut);border-radius:8px}
+.ic:hover{background:var(--card2)}
+
+header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+.tbar{display:flex;align-items:center;gap:4px}
+.tbar .spacer{flex:1}
+.year{font-size:20px;font-weight:800;min-width:56px;text-align:center;border:none;background:none;cursor:pointer;padding:4px}
+.arrow{width:36px;height:38px;padding:0;font-size:20px;line-height:1}
+.ib{min-width:38px;height:38px;padding:0 9px;display:inline-flex;align-items:center;justify-content:center;gap:2px}
+@media (max-width:700px){ .lbl{display:none} }
+@media (max-width:520px){ #today{display:none} }
+.legend{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
+.legend::-webkit-scrollbar{display:none}
+.lg{flex:none;display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;
+  padding:3px 10px;background:var(--card);cursor:pointer;font-size:12.5px}
+.lg.off{opacity:.4}
+.lg.all{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.ib{position:relative}
+.sdot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--mut);border:2px solid var(--card)}
+.sdot.ok{background:#10b981}.sdot.pending{background:#f59e0b}.sdot.error{background:#ef4444}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+
+main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#wrap{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#wrap.dragging{cursor:grabbing}
+
+/* ---- grila ---- */
+.cal{--cw:max(46px,calc((100vw - var(--mw) - 28px) / var(--cols) - var(--gap)));
+  --lt:20px; --lh:20px; --ls:22px;
+  width:max-content;min-width:100%;padding:0 8px 100px 8px}
+.hdr{display:flex;position:sticky;top:0;z-index:6;background:var(--bg);padding:8px 0 6px}
+.corner{position:sticky;left:8px;z-index:7;width:var(--mw);flex:none;background:var(--bg);margin-right:var(--gap)}
+.hcells,.track{display:grid;grid-template-columns:repeat(var(--cols),var(--cw));gap:var(--gap)}
+.hd{text-align:center;font-size:12px;font-weight:700;color:var(--mut);padding:4px 0;border-radius:8px}
+.hd.we{background:var(--wk)}
+.hd.mon{color:var(--accent)}
+.mrow{display:flex;margin-bottom:8px}
+.mname{position:sticky;left:8px;z-index:5;width:var(--mw);flex:none;margin-right:var(--gap);height:var(--rh);
+  display:flex;align-items:center;justify-content:center;background:var(--card);border-radius:14px;
+  font-weight:800;font-size:13px;box-shadow:3px 0 0 0 var(--bg);text-align:center}
+.mname.cur{color:var(--accent);outline:2px solid var(--accent);outline-offset:-2px}
+.short{display:none}
+.track{position:relative;height:var(--rh)}
+.d{position:relative;min-width:0;background:var(--card);border-radius:10px;cursor:pointer}
+.alt .d{background:var(--card2)}
+.d.we,.alt .d.we{background:var(--wk)}
+.d.hol,.alt .d.hol{background:var(--hol)}
+.d.void,.alt .d.void{background:transparent;cursor:default}
+.d.today{outline:2.5px solid var(--today);outline-offset:-2px}
+.d.sel,.alt .d.sel{background:color-mix(in srgb,var(--accent) 35%,var(--card))!important}
+.dl{position:absolute;left:6px;top:3px;font-size:10.5px;font-weight:600;color:var(--mut);pointer-events:none}
+.d.hol .dl{color:var(--holink);font-weight:800}
+.d.hn::after{content:"📝";position:absolute;right:3px;bottom:2px;font-size:10px;pointer-events:none}
+
+.bar{position:absolute;z-index:2;top:calc(var(--lt) + var(--lane) * var(--ls));height:var(--lh);
+  left:calc(var(--c0) * (var(--cw) + var(--gap)));
+  width:calc(var(--sp) * (var(--cw) + var(--gap)) - var(--gap));
+  display:flex;align-items:center;padding:0 7px;font-size:11.5px;font-weight:700;cursor:pointer;
+  color:var(--ink);background:color-mix(in srgb,var(--c) 42%,var(--card));
+  box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--c) 70%,transparent)}
+.bar.s{border-top-left-radius:9px;border-bottom-left-radius:9px;border-left:4px solid var(--c)}
+.bar.e{border-top-right-radius:9px;border-bottom-right-radius:9px}
+.bar.ghost{opacity:.3}
+.bt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
+.h{position:absolute;top:0;bottom:0;left:-4px;width:15px;cursor:ew-resize;touch-action:none;z-index:3}
+.h.r{left:auto;right:0;width:11px}
+.h::after{content:"";position:absolute;top:5px;bottom:5px;left:8px;width:3px;border-radius:3px;background:var(--ink);opacity:0}
+.h.r::after{left:4px}
+.bar:hover .h::after{opacity:.45}
+@media (hover:none){ .h::after{opacity:.35} }
+#tip{position:fixed;z-index:80;background:#111827;color:#fff;border-radius:10px;padding:6px 10px;font-size:12.5px;
+  pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
+
+/* ---- listă ---- */
+.list{max-width:720px;margin:0 auto;padding:10px 10px 100px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:4px 0 2px}
+.seg button{border:none;background:var(--card);padding:6px 14px;cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.mh{margin:16px 4px 6px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.it{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:8px 6px 8px 10px;margin-bottom:8px;cursor:pointer}
+.it .dt{width:40px;text-align:center;line-height:1.1}
+.it .dt b{display:block;font-size:19px}
+.it .dt small{color:var(--mut);font-size:11px;text-transform:uppercase}
+.it .mid{flex:1;min-width:0}
+.ttl{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:12px;flex-wrap:wrap}
+.pill{display:inline-flex;gap:5px;align-items:center}
+.empty{color:var(--mut);text-align:center;margin-top:40px}
+
+.fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:56px;height:56px;
+  border-radius:50%;font-size:30px;line-height:1;padding:0;box-shadow:0 6px 18px rgba(0,0,0,.3);z-index:10}
+
+/* ---- dialoguri ---- */
+dialog{border:none;border-radius:20px;padding:0;width:min(460px,94vw);max-height:90dvh;
+  background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(8,12,20,.55)}
+.dlg{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.dlg-h{display:flex;align-items:center;gap:8px}
+.dlg-h h2{margin:0;font-size:16px;flex:1}
+.sub{font-weight:700;font-size:15px;text-transform:capitalize}
+input[type=text],input[type=date],input[type=time],select,textarea{width:100%;border:1px solid var(--line);
+  background:var(--bg);border-radius:12px;padding:9px 10px;min-height:40px}
+textarea{min-height:34dvh;resize:vertical;line-height:1.45}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut);flex:1;min-width:0}
+.row{display:flex;gap:8px}
+.holline{background:var(--hol);color:var(--holink);border-radius:12px;padding:6px 10px;font-weight:700;font-size:13px}
+#dayList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:30dvh;overflow:auto}
+#dayList li{display:flex;align-items:center;gap:8px;padding:4px 2px 4px 8px;border-radius:12px;background:var(--bg)}
+#dayList li.editing{outline:2px solid var(--accent)}
+#dayList li.none{background:none;color:var(--mut);padding-left:2px}
+#dayList .t{flex:1;min-width:0;overflow-wrap:anywhere}
+#dayList .t small{color:var(--mut)}
+.nitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:1px solid var(--line);
+  background:var(--bg);border-radius:12px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+.nitem b{font-size:12px;color:var(--mut)}
+.nitem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#dayNotes .nitem{margin:0}
+#evForm,#nForm{display:flex;flex-direction:column;gap:8px}
+#evForm{border-top:1px solid var(--line);padding-top:10px}
+.row .btn{flex:1}
+.catrow{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.catrow input[type=color]{width:44px;height:40px;padding:2px;border:1px solid var(--line);border-radius:12px;background:var(--bg);flex:none}
+.hint{color:var(--mut);font-size:12px;margin:0}
+.chk{flex-direction:row;align-items:center;gap:10px;font-size:14px;color:var(--ink)}
+.chk input{width:20px;height:20px;min-height:0}
+
+#toast{display:none;position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;
+  transform:translateX(-50%);background:#111827;color:#fff;border-radius:12px;padding:10px 14px;
+  gap:14px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:92vw}
+#toast.on{display:flex}
+#toast button{background:none;border:none;color:#93c5fd;font-weight:700;cursor:pointer;padding:0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="tbar">
+    <button class="btn arrow" id="prev" aria-label="Anul precedent">‹</button>
+    <button class="year" id="yr" title="Mergi la azi"></button>
+    <button class="btn arrow" id="next" aria-label="Anul următor">›</button>
+    <button class="btn" id="today">Azi</button>
+    <span class="spacer"></span>
+    <button class="btn ib" id="notesBtn" title="Notițe" aria-label="Notițe">📝<span class="lbl">Notă</span></button>
+    <button class="btn ib" id="toggle" title="Listă / Calendar" aria-label="Listă"><span id="togIc">☰</span><span class="lbl" id="togLbl">Listă</span></button>
+    <button class="btn ib" id="layoutBtn" title="Schimbă structura calendarului" aria-label="Structură">⇄<span class="lbl" id="layoutLbl"></span></button>
+    <button class="btn ib" id="themeBtn" title="Zi / Noapte" aria-label="Temă">🌙</button>
+    <button class="btn ib" id="settingsBtn" title="Setări" aria-label="Setări">⚙<span class="sdot" id="syncDot" hidden></span></button>
+  </div>
+  <div class="legend" id="legend"></div>
+</header>
+
+<main id="wrap"></main>
+<main id="list" hidden></main>
+
+<button class="btn primary fab" id="fab" aria-label="Eveniment nou">+</button>
+<div id="tip" hidden></div>
+
+<!-- Zi / eveniment -->
+<dialog id="dlgDay"><div class="dlg">
+  <div class="dlg-h"><div class="sub" id="dayTitle" style="flex:1"></div>
+    <button class="ic" data-close aria-label="Închide">✕</button></div>
+  <div class="holline" id="dayHol" hidden></div>
+  <ul id="dayList"></ul>
+  <div id="dayNotes"></div>
+  <form id="evForm" autocomplete="off">
+    <label>Titlu<input type="text" id="fTitle" maxlength="120" placeholder="Ce se întâmplă?" required></label>
+    <div class="row">
+      <label>De la<input type="date" id="fDate" required></label>
+      <label>Până la<input type="date" id="fEnd"></label>
+    </div>
+    <div class="row">
+      <label>Ora (opțional)<input type="time" id="fTime"></label>
+      <label>Categorie<select id="fCat"></select></label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="fNote">📝 Notă</button>
+      <button type="button" class="btn" id="fCancel" hidden>Anulează</button>
+      <button type="submit" class="btn primary" id="fSave">Adaugă</button>
+    </div>
+  </form>
+</div></dialog>
+
+<!-- Notițe -->
+<dialog id="dlgNotes"><div class="dlg">
+  <div class="dlg-h"><h2>Notițe</h2><button class="ic" data-close aria-label="Închide">✕</button></div>
+  <div id="nWrap">
+    <div id="nList"></div>
+    <button class="btn primary" id="nNew" style="width:100%">+ Notă nouă</button>
+  </div>
+  <form id="nForm" hidden autocomplete="off">
+    <div class="row">
+      <label>De la<input type="date" id="nFrom" required></label>
+      <label>Până la<input type="date" id="nTo"></label>
+    </div>
+    <label>Notă<textarea id="nText" maxlength="5000" placeholder="Scrie liber aici…"></textarea></label>
+    <div class="row">
+      <button type="button" class="btn" id="nDel">Șterge</button>
+      <button type="button" class="btn" id="nBack">Înapoi</button>
+      <button type="submit" class="btn primary">Salvează</button>
+    </div>
+  </form>
+</div></dialog>
+
+<!-- Setări -->
+<dialog id="dlgSet"><div class="dlg">
+  <div class="dlg-h"><h2>Categorii</h2><button class="ic" data-close aria-label="Închide">✕</button></div>
+  <div id="catList"></div>
+  <button class="btn" id="addCat">+ Categorie nouă</button>
+  <div class="dlg-h" style="margin-top:8px"><h2>Afișare</h2></div>
+  <label class="chk"><input type="checkbox" id="holChk"> Arată zilele libere legale (România)</label>
+  <div class="dlg-h" style="margin-top:8px"><h2>Sincronizare (Google Sheets)</h2></div>
+  <label>Link Apps Script (se termină cu /exec)<input type="text" id="syUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label>Parola (TOKEN din script)<input type="password" id="syTok" autocomplete="off"></label>
+  <div class="row">
+    <button class="btn primary" id="syConnect">Conectează</button>
+    <button class="btn" id="syNow">Sincronizează</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="syCopy">Copiază link pentru alt dispozitiv</button>
+    <button class="btn" id="syOff">Deconectează</button>
+  </div>
+  <p class="hint" id="syStatus"></p>
+  <div class="dlg-h" style="margin-top:8px"><h2>Backup</h2></div>
+  <p class="hint">Datele sunt salvate în acest browser. Fă un backup din când în când.</p>
+  <div class="row">
+    <button class="btn" id="exp">Exportă</button>
+    <label class="btn" style="cursor:pointer;text-align:center;color:var(--ink);font-size:14px">Importă
+      <input type="file" id="imp" accept=".json,application/json" hidden></label>
+  </div>
+</div></dialog>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- constante ---------- */
+const MONTHS=['Ianuarie','Februarie','Martie','Aprilie','Mai','Iunie','Iulie','August','Septembrie','Octombrie','Noiembrie','Decembrie'];
+const SHORT=['Ian','Feb','Mar','Apr','Mai','Iun','Iul','Aug','Sep','Oct','Noi','Dec'];
+const WD=['D','L','M','M','J','V','S'];
+const WDL=['duminică','luni','marți','miercuri','joi','vineri','sâmbătă'];
+const WDS=['Dum','Lun','Mar','Mie','Joi','Vin','Sâm'];
+const WK=['Lu','Ma','Mi','Jo','Vi','Sâ','Du'];
+const PALETTE=['#3b82f6','#10b981','#ef4444','#f97316','#8b5cf6','#14b8a6','#eab308','#ec4899','#64748b'];
+const DEFAULT_CATS=[
+  {id:'work',name:'Muncă',color:'#3b82f6'},
+  {id:'personal',name:'Personal',color:'#10b981'},
+  {id:'important',name:'Important',color:'#ef4444'},
+  {id:'sport',name:'Sport',color:'#f97316'},
+  {id:'other',name:'Altele',color:'#8b5cf6'}
+];
+const KEY='calendar-liniar.v1', THEME_KEY='calendar-liniar.theme';
+const ROW_MIN=62, LANE_TOP=20, LANE_STEP=22;
+
+/* ---------- utilitare ---------- */
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const iso=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const todayIso=()=>{const t=new Date();return iso(t.getFullYear(),t.getMonth(),t.getDate())};
+const addDays=(ds,n)=>{const d=parse(ds);d.setDate(d.getDate()+n);return iso(d.getFullYear(),d.getMonth(),d.getDate())};
+const diffDays=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const fmt=ds=>{const d=parse(ds);return `${d.getDate()} ${SHORT[d.getMonth()]} ${d.getFullYear()}`};
+const rangeTxt=(a,b)=>b&&b>a?`${fmt(a)} → ${fmt(b)}`:fmt(a);
+const DATE_RE=/^\d{4}-\d{2}-\d{2}$/;
+const HEX=/^#[0-9a-f]{6}$/i;
+const cleanCat=c=>({id:String(c.id),name:String(c.name).slice(0,30),color:HEX.test(c.color)?c.color:'#64748b'});
+const cleanEv=e=>({id:String(e.id||uid()),title:String(e.title).slice(0,120),date:e.date,
+  end:(DATE_RE.test(e.end||'')&&e.end>=e.date)?e.end:e.date,
+  time:/^\d{2}:\d{2}$/.test(e.time||'')?e.time:'',cat:String(e.cat||'')});
+const validEv=e=>e&&typeof e.title==='string'&&e.title&&DATE_RE.test(e.date||'');
+const cleanNote=n=>({id:String(n.id||uid()),from:n.from,to:(DATE_RE.test(n.to||'')&&n.to>=n.from)?n.to:n.from,text:String(n.text||'').slice(0,5000)});
+const validNote=n=>n&&DATE_RE.test(n.from||'')&&typeof n.text==='string';
+
+/* ---------- zile libere legale România ---------- */
+function roEaster(y){ // Paștele ortodox (calendar iulian + 13 zile, valabil 1900–2099)
+  const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7;
+  return new Date(y,Math.floor((d+e+114)/31)-1,((d+e+114)%31)+1+13);
+}
+const HC={};
+function holidays(y){
+  if(HC[y]) return HC[y];
+  const h={};
+  const add=(m,d,n)=>{const k=iso(y,m,d);h[k]=h[k]?h[k]+' · '+n:n};
+  const E=roEaster(y), off=n=>{const d=new Date(E);d.setDate(d.getDate()+n);return d};
+  const addD=(d,n)=>add(d.getMonth(),d.getDate(),n);
+  add(0,1,'Anul Nou'); add(0,2,'A doua zi de Anul Nou'); add(0,6,'Boboteaza'); add(0,7,'Sf. Ioan Botezătorul');
+  add(0,24,'Ziua Unirii Principatelor Române');
+  addD(off(-2),'Vinerea Mare'); addD(E,'Paștele ortodox'); addD(off(1),'A doua zi de Paște');
+  add(4,1,'Ziua Muncii'); add(5,1,'Ziua Copilului');
+  addD(off(49),'Rusaliile'); addD(off(50),'A doua zi de Rusalii');
+  add(7,15,'Adormirea Maicii Domnului'); add(10,30,'Sf. Andrei'); add(11,1,'Ziua Națională a României');
+  add(11,25,'Crăciunul'); add(11,26,'A doua zi de Crăciun');
+  return HC[y]=h;
+}
+
+/* ---------- stocare (aici se schimbă în pasul 2 pentru Sheets) ---------- */
+const store={
+  load(){try{const r=localStorage.getItem(KEY);return r?JSON.parse(r):null}catch(e){return null}},
+  persist(){try{localStorage.setItem(KEY,JSON.stringify({events:S.events,cats:S.cats,notes:S.notes,
+    hidden:[...S.hidden],layout:S.layout,showHol:S.showHol}))}catch(e){}},
+  save(){this.persist();sync.diff()}
+};
+
+/* ---------- stare ---------- */
+const saved=store.load()||{};
+const S={
+  year:new Date().getFullYear(), view:'cal', scope:'year',
+  layout:saved.layout==='day'?'day':'week',
+  showHol:saved.showHol!==false,
+  events:(Array.isArray(saved.events)?saved.events:[]).filter(validEv).map(cleanEv),
+  notes:(Array.isArray(saved.notes)?saved.notes:[]).filter(validNote).map(cleanNote),
+  cats:(Array.isArray(saved.cats)&&saved.cats.length?saved.cats:DEFAULT_CATS).map(cleanCat),
+  hidden:new Set(Array.isArray(saved.hidden)?saved.hidden:[]),
+  editId:null, dayDate:todayIso(), lastCat:null
+};
+const FALLBACK={id:'',name:'Fără categorie',color:'#64748b'};
+const cat=id=>S.cats.find(c=>c.id===id)||FALLBACK;
+const visible=()=>S.events.filter(e=>!S.hidden.has(e.cat));
+const byTime=(a,b)=>(a.date+(a.time||'')+a.title).localeCompare(b.date+(b.time||'')+b.title);
+const covers=(e,ds)=>e.date<=ds&&e.end>=ds;
+
+const wrap=$('#wrap'), list=$('#list'), dlg=$('#dlgDay'), dlgSet=$('#dlgSet'), dlgN=$('#dlgNotes');
+const dialogs=[dlg,dlgN,dlgSet];
+
+/* ---------- sincronizare cu Google Sheets (Apps Script) ---------- */
+const SYNC_KEY='calendar-liniar.sync', Q_KEY='calendar-liniar.queue';
+const sync={cfg:null,queue:[],seq:0,inflight:null,busy:false,snap:null,state:'off',err:'',last:'',timer:null};
+try{sync.cfg=JSON.parse(localStorage.getItem(SYNC_KEY)||'null')}catch(e){}
+try{sync.queue=JSON.parse(localStorage.getItem(Q_KEY)||'[]')}catch(e){}
+if(!Array.isArray(sync.queue)) sync.queue=[];
+sync.seq=sync.queue.reduce((m,o)=>Math.max(m,o.seq||0),0);
+const persistCfg=()=>{try{sync.cfg?localStorage.setItem(SYNC_KEY,JSON.stringify(sync.cfg)):localStorage.removeItem(SYNC_KEY)}catch(e){}};
+const persistQ=()=>{try{localStorage.setItem(Q_KEY,JSON.stringify(sync.queue))}catch(e){}};
+const snapshotOf=(ev,no,ca)=>({ev:new Map(ev.map(e=>[e.id,JSON.stringify(e)])),note:new Map(no.map(n=>[n.id,JSON.stringify(n)])),cats:JSON.stringify(ca)});
+const snapshot=()=>snapshotOf(S.events,S.notes,S.cats);
+const upsert=(arr,v)=>{const i=arr.findIndex(x=>x.id===v.id);if(i>=0)arr[i]=v;else arr.push(v)};
+
+// un hash #sync=… (link de configurare de pe alt dispozitiv) conectează automat acest browser
+(()=>{
+  const m=location.hash.match(/^#sync=(.+)$/); if(!m) return;
+  try{
+    const c=JSON.parse(decodeURIComponent(m[1]));
+    if(c&&/^https?:\/\//.test(c.u||'')&&c.t){sync.cfg={url:c.u,token:c.t,synced:false};persistCfg();sync.queue=[];persistQ()}
+  }catch(e){}
+  try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
+})();
+
+function enqueue(op){
+  op.k=op.t==='cats.set'?'cats':op.t.split('.')[0]+':'+(op.id||(op.v&&op.v.id));
+  const fl=sync.inflight;
+  sync.queue=sync.queue.filter(o=>o.k!==op.k||(fl&&fl.has(o.seq))); // ultima modificare a unui element o înlocuiește pe cele netrimise
+  op.seq=++sync.seq; sync.queue.push(op);
+}
+sync.diff=function(){
+  const cur=snapshot();
+  if(!sync.cfg||!sync.snap){sync.snap=cur;return}
+  const s=sync.snap;
+  for(const [id,j] of cur.ev) if(s.ev.get(id)!==j) enqueue({t:'ev.put',v:{...S.events.find(e=>e.id===id)}});
+  for(const id of s.ev.keys()) if(!cur.ev.has(id)) enqueue({t:'ev.del',id});
+  for(const [id,j] of cur.note) if(s.note.get(id)!==j) enqueue({t:'note.put',v:{...S.notes.find(n=>n.id===id)}});
+  for(const id of s.note.keys()) if(!cur.note.has(id)) enqueue({t:'note.del',id});
+  if(cur.cats!==s.cats) enqueue({t:'cats.set',v:S.cats.map(c=>({...c}))});
+  sync.snap=cur; persistQ(); paintSync(); sync.kick();
+};
+sync.kick=()=>{clearTimeout(sync.timer);sync.timer=setTimeout(()=>syncNow(),700)};
+
+const SYNC_ERR={token:'parolă greșită',config:'parola din script nu a fost schimbată (TOKEN)',json:'cerere invalidă'};
+const humanErr=e=>e instanceof TypeError?'fără conexiune la server':e instanceof SyntaxError?'răspuns invalid (la Deploy pune „Who has access: Anyone”)':String(e&&e.message||e);
+async function api(method,body){
+  const u=sync.cfg.url; let r;
+  if(method==='GET') r=await fetch(u+(u.includes('?')?'&':'?')+'token='+encodeURIComponent(sync.cfg.token)+'&_='+Date.now(),{cache:'no-store'});
+  else r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:sync.cfg.token,...body})});
+  const j=await r.json();
+  if(!j||!j.ok) throw new Error(SYNC_ERR[j&&j.error]||(j&&j.error)||'răspuns invalid');
+  return j;
+}
+async function flush(){
+  if(sync.busy||!sync.cfg||!sync.queue.length) return;
+  sync.busy=true;
+  const ops=sync.queue.slice(); sync.inflight=new Set(ops.map(o=>o.seq));
+  try{
+    await api('POST',{ops:ops.map(({t,id,v})=>({t,id,v}))});
+    sync.queue=sync.queue.filter(o=>!sync.inflight.has(o.seq)); persistQ();
+  } finally { sync.busy=false; sync.inflight=null }
+}
+async function pull(){
+  const j=await api('GET');
+  const sEv=(j.events||[]).filter(validEv).map(cleanEv), sNo=(j.notes||[]).filter(validNote).map(cleanNote);
+  const sCa=(j.cats||[]).filter(c=>c&&c.id&&c.name).map(cleanCat);
+  const first=!sync.cfg.synced;
+  let E=sEv.slice(), N=sNo.slice(), C=sCa.length?sCa.slice():S.cats.slice();
+  const serverSnap=snapshotOf(sEv,sNo,sCa);
+  if(first){ // prima conectare: uniune între ce e pe server și ce e local
+    const ie=new Set(E.map(e=>e.id)); S.events.forEach(e=>{if(!ie.has(e.id))E.push(e)});
+    const inn=new Set(N.map(n=>n.id)); S.notes.forEach(n=>{if(!inn.has(n.id))N.push(n)});
+    const ic=new Set(C.map(c=>c.id)); S.cats.forEach(c=>{if(!ic.has(c.id))C.push(c)});
+  }
+  for(const o of sync.queue){ // modificările netrimise încă rămân peste datele de pe server
+    if(o.t==='ev.put') upsert(E,{...o.v}); else if(o.t==='ev.del') E=E.filter(e=>e.id!==o.id);
+    else if(o.t==='note.put') upsert(N,{...o.v}); else if(o.t==='note.del') N=N.filter(n=>n.id!==o.id);
+    else if(o.t==='cats.set') C=o.v.map(cleanCat);
+  }
+  S.events=E; S.notes=N; S.cats=C;
+  S.hidden=new Set([...S.hidden].filter(id=>S.cats.some(c=>c.id===id)));
+  if(first){sync.snap=serverSnap;sync.cfg.synced=true;persistCfg();store.save()} // diff-ul trimite ce există doar local
+  else {sync.snap=snapshot();store.persist()}
+}
+let syncing=false;
+async function syncNow(bg){
+  if(!sync.cfg||syncing) return false;
+  const busyUI=drag||pending||dlg.open||dlgN.open||dlgSet.open;
+  syncing=true; sync.state='pending'; paintSync();
+  try{
+    await flush();
+    if(!(bg&&busyUI)){ await pull(); await flush(); render(); if(dlgSet.open) renderSettings(); }
+    sync.state='ok'; sync.err='';
+    sync.last=new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
+    return true;
+  }catch(e){ sync.state='error'; sync.err=humanErr(e); return false }
+  finally{ syncing=false; paintSync() }
+}
+function paintSync(){
+  const dot=$('#syncDot'); if(dot){dot.hidden=!sync.cfg;dot.className='sdot '+(sync.cfg?sync.state:'')}
+  const el=$('#syStatus'); if(!el) return;
+  const n=sync.queue.length;
+  el.textContent=!sync.cfg?'Neconectat. Datele rămân doar în acest browser.'
+    :sync.state==='error'?`Eroare: ${sync.err}${n?` · ${n} modificări în așteptare`:''}`
+    :sync.state==='pending'?`Se sincronizează… (${n})`
+    :`Sincronizat${sync.last?' la '+sync.last:''}${n?` · ${n} în așteptare`:''}`;
+}
+setInterval(()=>syncNow(true),60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) syncNow(true)});
+addEventListener('online',()=>syncNow(true));
+
+/* ---------- temă ---------- */
+function applyTheme(t){
+  document.documentElement.dataset.theme=t;
+  $('#themeBtn').textContent=t==='dark'?'☀️':'🌙';
+  $('#metaTheme').setAttribute('content',t==='dark'?'#080b12':'#eceff5');
+}
+$('#themeBtn').onclick=()=>{
+  const t=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  applyTheme(t); try{localStorage.setItem(THEME_KEY,t)}catch(e){}
+};
+
+/* ---------- randare calendar ---------- */
+function renderGrid(){
+  const y=S.year, t=todayIso(), now=new Date(), week=S.layout==='week';
+  const cols=week?37:31, hol=S.showHol?holidays(y):{};
+  const y0=`${y}-01-01`, y1=`${y}-12-31`;
+  const evs=visible().filter(e=>e.date<=y1&&e.end>=y0).sort(byTime);
+  const noteMap={};
+  for(const n of S.notes){
+    if(n.to<y0||n.from>y1) continue;
+    for(let d=n.from<y0?y0:n.from, last=n.to>y1?y1:n.to; d<=last; d=addDays(d,1)) noteMap[d]=1;
+  }
+  const cm=now.getFullYear()===y?now.getMonth():-1;
+  let h=`<div class="cal" style="--cols:${cols}"><div class="hdr"><div class="corner"></div><div class="hcells">`;
+  for(let i=0;i<cols;i++){
+    h+=week?`<div class="hd${i%7>=5?' we':''}${i%7===0?' mon':''}">${WK[i%7]}</div>`:`<div class="hd">${i+1}</div>`;
+  }
+  h+='</div></div>';
+  for(let m=0;m<12;m++){
+    const dim=new Date(y,m+1,0).getDate();
+    const off=week?(new Date(y,m,1).getDay()+6)%7:0;
+    const first=iso(y,m,1), last=iso(y,m,dim);
+    // segmente de bare + culoare pe benzi
+    const segs=[];
+    for(const e of evs){
+      if(e.end<first||e.date>last) continue;
+      const s=e.date<first?first:e.date, f=e.end>last?last:e.end;
+      segs.push({e,c0:off+(+s.slice(8)-1),sp:+f.slice(8)-+s.slice(8)+1,cs:e.date>=first,ce:e.end<=last});
+    }
+    segs.sort((a,b)=>a.c0-b.c0||b.sp-a.sp);
+    const ends=[];
+    for(const sg of segs){
+      let l=ends.findIndex(x=>x<sg.c0);
+      if(l<0){l=ends.length;ends.push(0)}
+      ends[l]=sg.c0+sg.sp-1; sg.lane=l;
+    }
+    const rh=Math.max(ROW_MIN,LANE_TOP+ends.length*LANE_STEP+26);
+    h+=`<div class="mrow${m%2?' alt':''}" style="--rh:${rh}px"><div class="mname${m===cm?' cur':''}">`+
+       `<span class="full">${MONTHS[m]}</span><span class="short">${SHORT[m]}</span></div><div class="track">`;
+    for(let c=0;c<cols;c++){
+      const day=c-off+1;
+      if(day<1||day>dim){h+='<div class="d void"></div>';continue}
+      const ds=iso(y,m,day), wd=new Date(y,m,day).getDay(), hn=hol[ds];
+      const cls=(wd===0||wd===6?' we':'')+(hn?' hol':'')+(ds===t?' today':'')+(noteMap[ds]?' hn':'');
+      h+=`<div class="d${cls}" data-date="${ds}"${hn?` title="${esc(hn)}"`:''}><span class="dl">${week?pad(day):WD[wd]}</span></div>`;
+    }
+    for(const sg of segs){
+      const e=sg.e, c=cat(e.cat);
+      const label=(e.time?e.time+' ':'')+e.title;
+      h+=`<div class="bar${sg.cs?' s':''}${sg.ce?' e':''}" data-id="${esc(e.id)}" title="${esc(label)}" `+
+         `style="--c:${c.color};--c0:${sg.c0};--sp:${sg.sp};--lane:${sg.lane}">`+
+         (sg.cs?'<i class="h" data-h="l"></i>':'')+
+         `<span class="bt">${sg.cs&&e.time?esc(e.time)+' ':''}${esc(e.title)}</span>`+
+         (sg.ce?'<i class="h r" data-h="r"></i>':'')+'</div>';
+    }
+    h+='</div></div>';
+  }
+  wrap.innerHTML=h+'</div>';
+}
+
+function scrollToToday(){
+  const el=wrap.querySelector('.d.today');
+  if(!el){wrap.scrollTo(0,0);return}
+  const r=el.getBoundingClientRect(), w=wrap.getBoundingClientRect();
+  wrap.scrollTo({
+    left:Math.max(0,wrap.scrollLeft+(r.left-w.left)-w.width/2+r.width/2),
+    top:Math.max(0,wrap.scrollTop+(r.top-w.top)-w.height/2+r.height/2)
+  });
+}
+
+/* ---------- randare listă ---------- */
+function renderList(){
+  const y0=`${S.year}-01-01`, y1=`${S.year}-12-31`;
+  let evs=visible().slice().sort(byTime);
+  if(S.scope==='year') evs=evs.filter(e=>e.date<=y1&&e.end>=y0);
+  let h=`<div class="seg"><button data-scope="year" class="${S.scope==='year'?'on':''}">Anul ${S.year}</button>`+
+        `<button data-scope="all" class="${S.scope==='all'?'on':''}">Toate</button></div>`;
+  if(!evs.length) h+='<p class="empty">Niciun eveniment. Apasă + ca să adaugi unul.</p>';
+  let last='';
+  for(const e of evs){
+    const k=e.date.slice(0,7);
+    if(k!==last){last=k;const [yy,mm]=k.split('-');h+=`<h3 class="mh">${MONTHS[+mm-1]} ${yy}</h3>`}
+    const dt=parse(e.date), c=cat(e.cat);
+    h+=`<div class="it" data-id="${esc(e.id)}"><div class="dt"><b>${dt.getDate()}</b><small>${WDS[dt.getDay()]}</small></div>`+
+       `<div class="mid"><div class="ttl">${esc(e.title)}</div><div class="meta">`+
+       `${e.end>e.date?`<span>→ ${fmt(e.end)}</span>`:''}${e.time?`<span>${esc(e.time)}</span>`:''}`+
+       `<span class="pill"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}</span></div></div>`+
+       `<button class="ic" data-del="${esc(e.id)}" aria-label="Șterge">🗑</button></div>`;
+  }
+  list.innerHTML=`<div class="list">${h}</div>`;
+}
+
+function renderLegend(){
+  const none=S.hidden.size===0;
+  $('#legend').innerHTML=`<button class="lg all" data-all>${none?'👁 Ascunde toate':'👁 Arată toate'}</button>`+
+    S.cats.map(c=>
+    `<button class="lg${S.hidden.has(c.id)?' off':''}" data-cat="${esc(c.id)}"><i class="dot" style="--c:${c.color}"></i>${esc(c.name)}</button>`).join('');
+}
+
+function render(){
+  $('#yr').textContent=S.year;
+  renderLegend();
+  const cal=S.view==='cal';
+  wrap.hidden=!cal; list.hidden=cal;
+  $('#togIc').textContent=cal?'☰':'▦';
+  $('#togLbl').textContent=cal?'Listă':'Calendar';
+  $('#layoutLbl').textContent=S.layout==='week'?'Săpt.':'1–31';
+  $('#layoutBtn').title=S.layout==='week'?'Acum: zilele săptămânii sus. Apasă pentru zile 1–31':'Acum: zile 1–31 sus. Apasă pentru zilele săptămânii';
+  if(cal) renderGrid(); else renderList();
+}
+
+/* ---------- toast ---------- */
+let tt;
+function hideToast(){$('#toast').classList.remove('on')}
+function toast(msg,undo){
+  const t=$('#toast');
+  const host=dialogs.find(d=>d.open)||document.body; // un dialog modal face restul paginii inert
+  if(t.parentNode!==host) host.appendChild(t);
+  t.innerHTML=`<span>${esc(msg)}</span>`+(undo?'<button type="button">Anulează</button>':'');
+  t.classList.add('on');
+  if(undo) t.querySelector('button').onclick=()=>{undo();hideToast()};
+  clearTimeout(tt); tt=setTimeout(hideToast,undo?5000:1800);
+}
+const unfocus=()=>{if(document.activeElement&&document.activeElement.blur) document.activeElement.blur()};
+
+/* ---------- dialog zi / eveniment ---------- */
+let prevStart='';
+function fillCats(sel){
+  const want=sel||S.lastCat||(S.cats[0]&&S.cats[0].id);
+  $('#fCat').innerHTML=S.cats.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  if(S.cats.some(c=>c.id===want)) $('#fCat').value=want;
+}
+function resetForm(endDate){
+  S.editId=null;
+  $('#fTitle').value=''; $('#fTime').value='';
+  $('#fDate').value=S.dayDate; $('#fEnd').value=endDate||S.dayDate; prevStart=S.dayDate;
+  $('#fSave').textContent='Adaugă'; $('#fCancel').hidden=true;
+  fillCats();
+}
+function refreshDay(){
+  const d=parse(S.dayDate);
+  $('#dayTitle').textContent=`${WDL[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()].toLowerCase()} ${d.getFullYear()}`;
+  const hn=S.showHol?holidays(d.getFullYear())[S.dayDate]:null;
+  $('#dayHol').hidden=!hn; if(hn) $('#dayHol').textContent='🎉 '+hn;
+  const evs=S.events.filter(e=>covers(e,S.dayDate)).sort(byTime);
+  $('#dayList').innerHTML=evs.length?evs.map(e=>{
+    const c=cat(e.cat);
+    return `<li data-id="${esc(e.id)}" class="${S.editId===e.id?'editing':''}"><i class="dot" style="--c:${c.color}"></i>`+
+      `<span class="t">${e.time?`<b>${esc(e.time)}</b> `:''}${esc(e.title)}${e.end>e.date?` <small>${fmt(e.date)} → ${fmt(e.end)}</small>`:''}</span>`+
+      `<button class="ic" data-edit="${esc(e.id)}" aria-label="Editează">✎</button>`+
+      `<button class="ic" data-del="${esc(e.id)}" aria-label="Șterge">🗑</button></li>`;
+  }).join(''):'<li class="none">Niciun eveniment în această zi.</li>';
+  const ns=S.notes.filter(n=>n.from<=S.dayDate&&n.to>=S.dayDate);
+  $('#dayNotes').innerHTML=ns.map(n=>`<button type="button" class="nitem" data-note="${esc(n.id)}"><b>📝 ${rangeTxt(n.from,n.to)}</b>`+
+    `<span>${esc(n.text.split('\n')[0].slice(0,90)||'(goală)')}</span></button>`).join('');
+}
+function startEdit(id){
+  const e=S.events.find(x=>x.id===id); if(!e) return;
+  S.editId=id;
+  $('#fTitle').value=e.title; $('#fTime').value=e.time||''; $('#fDate').value=e.date; $('#fEnd').value=e.end; prevStart=e.date;
+  fillCats(e.cat);
+  $('#fSave').textContent='Salvează'; $('#fCancel').hidden=false;
+  refreshDay(); $('#fTitle').focus();
+}
+function openDay(date,editId,endDate){
+  S.dayDate=date; resetForm(endDate); refreshDay();
+  dlg.showModal(); unfocus();
+  if(editId) startEdit(editId);
+  else if(endDate||!S.events.some(e=>covers(e,date))) $('#fTitle').focus();
+}
+function delEvent(id){
+  const i=S.events.findIndex(e=>e.id===id); if(i<0) return;
+  const [e]=S.events.splice(i,1);
+  store.save(); render();
+  if(dlg.open){ if(S.editId===id) resetForm(); refreshDay(); }
+  toast('Șters',()=>{S.events.push(e);store.save();render();if(dlg.open)refreshDay()});
+}
+
+$('#evForm').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const title=$('#fTitle').value.trim(), date=$('#fDate').value;
+  if(!title||!date) return;
+  let end=$('#fEnd').value||date; if(end<date) end=date;
+  const data={title,date,end,time:$('#fTime').value||'',cat:$('#fCat').value};
+  const editing=!!S.editId;
+  if(editing){const e=S.events.find(x=>x.id===S.editId); if(e) Object.assign(e,data);}
+  else S.events.push({id:uid(),...data});
+  S.lastCat=data.cat; S.hidden.delete(data.cat);
+  S.year=+date.slice(0,4);
+  store.save(); dlg.close(); render();
+  toast(editing?'Salvat':'Adăugat');
+});
+$('#fCancel').onclick=()=>{resetForm();refreshDay()};
+$('#fDate').addEventListener('change',()=>{
+  const s=$('#fDate').value; if(!s) return;
+  const e=$('#fEnd').value;
+  if(!e||e<s||e===prevStart) $('#fEnd').value=s;
+  prevStart=s;
+  if(!S.editId){S.dayDate=s;refreshDay()}
+});
+$('#fEnd').addEventListener('change',()=>{
+  const s=$('#fDate').value, e=$('#fEnd').value;
+  if(s&&e&&e<s) $('#fEnd').value=s;
+});
+$('#dayList').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-edit]'), del=e.target.closest('[data-del]');
+  if(ed) startEdit(ed.dataset.edit); else if(del) delEvent(del.dataset.del);
+});
+$('#dayNotes').addEventListener('click',e=>{
+  const b=e.target.closest('[data-note]'); if(!b) return;
+  const n=S.notes.find(x=>x.id===b.dataset.note); if(!n) return;
+  dlg.close(); openNotes(n);
+});
+$('#fNote').onclick=()=>{
+  const from=$('#fDate').value||S.dayDate; let to=$('#fEnd').value||from; if(to<from) to=from;
+  dlg.close(); openNotes({from,to,text:''});
+};
+
+/* ---------- notițe ---------- */
+let noteEdit=null;
+function showNoteList(){
+  $('#nForm').hidden=true; $('#nWrap').hidden=false;
+  const ns=S.notes.slice().sort((a,b)=>(a.from+a.to).localeCompare(b.from+b.to));
+  $('#nList').innerHTML=ns.length?ns.map(n=>
+    `<button type="button" class="nitem" data-id="${esc(n.id)}"><b>${rangeTxt(n.from,n.to)}</b>`+
+    `<span>${esc(n.text.split('\n')[0].slice(0,90)||'(goală)')}</span></button>`).join('')
+    :'<p class="hint" style="margin-bottom:10px">Nicio notă încă. O notă poate acoperi o zi sau mai multe zile.</p>';
+}
+function showNoteForm(n){
+  noteEdit=n.id||null;
+  $('#nWrap').hidden=true; $('#nForm').hidden=false;
+  $('#nFrom').value=n.from; $('#nTo').value=n.to||n.from; $('#nText').value=n.text||'';
+  $('#nDel').hidden=!noteEdit;
+  $('#nText').focus();
+}
+function openNotes(pre){
+  if(!dlgN.open) dlgN.showModal();
+  unfocus();
+  if(pre) showNoteForm(pre); else showNoteList();
+}
+const defaultDay=()=>S.year===new Date().getFullYear()?todayIso():iso(S.year,0,1);
+$('#notesBtn').onclick=()=>openNotes();
+$('#nNew').onclick=()=>{const d=defaultDay();showNoteForm({from:d,to:d,text:''})};
+$('#nBack').onclick=showNoteList;
+$('#nList').addEventListener('click',e=>{
+  const b=e.target.closest('[data-id]'); if(!b) return;
+  const n=S.notes.find(x=>x.id===b.dataset.id); if(n) showNoteForm(n);
+});
+$('#nFrom').addEventListener('change',()=>{ if($('#nTo').value<$('#nFrom').value) $('#nTo').value=$('#nFrom').value });
+$('#nForm').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const from=$('#nFrom').value; if(!from) return;
+  let to=$('#nTo').value||from; if(to<from) to=from;
+  const text=$('#nText').value.trim();
+  if(noteEdit){
+    const i=S.notes.findIndex(n=>n.id===noteEdit);
+    if(i>=0){ if(text) Object.assign(S.notes[i],{from,to,text}); else S.notes.splice(i,1); }
+  } else if(text) S.notes.push({id:uid(),from,to,text});
+  store.save(); render(); showNoteList();
+  toast(text?'Notă salvată':'Notă goală, ignorată');
+});
+$('#nDel').onclick=()=>{
+  const i=S.notes.findIndex(n=>n.id===noteEdit); if(i<0){showNoteList();return}
+  const [n]=S.notes.splice(i,1);
+  store.save(); render(); showNoteList();
+  toast('Notă ștearsă',()=>{S.notes.push(n);store.save();render();if(dlgN.open&&!$('#nWrap').hidden)showNoteList()});
+};
+
+/* ---------- setări / categorii / backup ---------- */
+function renderSettings(){
+  $('#catList').innerHTML=S.cats.map(c=>
+    `<div class="catrow" data-id="${esc(c.id)}"><input type="color" value="${c.color}" aria-label="Culoare">`+
+    `<input type="text" value="${esc(c.name)}" maxlength="30" aria-label="Nume">`+
+    `<button class="ic" data-delcat aria-label="Șterge categoria">🗑</button></div>`).join('');
+  $('#holChk').checked=S.showHol;
+  $('#syUrl').value=sync.cfg?sync.cfg.url:''; $('#syTok').value=sync.cfg?sync.cfg.token:'';
+  paintSync();
+}
+$('#catList').addEventListener('input',e=>{
+  if(e.target.type!=='color') return;
+  const c=S.cats.find(x=>x.id===e.target.closest('.catrow').dataset.id);
+  if(c){c.color=e.target.value;store.save();render()}
+});
+$('#catList').addEventListener('change',e=>{
+  if(e.target.type!=='text') return;
+  const c=S.cats.find(x=>x.id===e.target.closest('.catrow').dataset.id);
+  if(c){c.name=e.target.value.trim().slice(0,30)||'Fără nume';e.target.value=c.name;store.save();render()}
+});
+$('#catList').addEventListener('click',e=>{
+  if(!e.target.closest('[data-delcat]')) return;
+  if(S.cats.length<=1){toast('Trebuie să rămână cel puțin o categorie');return}
+  const id=e.target.closest('.catrow').dataset.id;
+  S.cats=S.cats.filter(c=>c.id!==id); S.hidden.delete(id);
+  S.events.forEach(ev=>{if(ev.cat===id) ev.cat=S.cats[0].id});
+  store.save(); renderSettings(); render();
+});
+$('#addCat').onclick=()=>{
+  S.cats.push({id:uid(),name:'Categorie nouă',color:PALETTE[S.cats.length%PALETTE.length]});
+  store.save(); renderSettings(); render();
+};
+$('#syConnect').onclick=async()=>{
+  const url=$('#syUrl').value.trim(), token=$('#syTok').value.trim();
+  if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)){toast('Linkul trebuie să fie de forma https://script.google.com/…/exec');return}
+  if(!token){toast('Lipsește parola');return}
+  const changed=!sync.cfg||sync.cfg.url!==url;
+  sync.cfg={url,token,synced:changed?false:sync.cfg.synced};
+  if(changed){sync.queue=[];persistQ()}
+  persistCfg(); if(!sync.snap) sync.snap=snapshot();
+  const ok=await syncNow(); toast(ok?'Sincronizat':'Nu s-a putut conecta');
+};
+$('#syNow').onclick=async()=>{
+  if(!sync.cfg){toast('Conectează-te mai întâi');return}
+  const ok=await syncNow(); toast(ok?'Sincronizat':'Eroare de sincronizare');
+};
+$('#syOff').onclick=()=>{
+  sync.cfg=null; persistCfg(); sync.queue=[]; persistQ(); sync.snap=null; sync.state='off';
+  $('#syUrl').value=''; $('#syTok').value=''; paintSync(); toast('Deconectat');
+};
+$('#syCopy').onclick=async()=>{
+  if(!sync.cfg){toast('Conectează-te mai întâi');return}
+  const link=location.href.split('#')[0]+'#sync='+encodeURIComponent(JSON.stringify({u:sync.cfg.url,t:sync.cfg.token}));
+  try{await navigator.clipboard.writeText(link);toast('Link copiat. Deschide-l pe celălalt dispozitiv')}
+  catch(e){window.prompt('Copiază linkul și deschide-l pe celălalt dispozitiv:',link)}
+};
+$('#holChk').onchange=e=>{S.showHol=e.target.checked;store.save();render()};
+$('#settingsBtn').onclick=()=>{renderSettings();dlgSet.showModal();unfocus()};
+
+$('#exp').onclick=()=>{
+  const blob=new Blob([JSON.stringify({events:S.events,cats:S.cats,notes:S.notes},null,1)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=`calendar-backup-${todayIso()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('#imp').onchange=async ev=>{
+  const f=ev.target.files[0]; ev.target.value='';
+  if(!f) return;
+  try{
+    const d=JSON.parse(await f.text());
+    const evs=(Array.isArray(d.events)?d.events:[]).filter(validEv).map(cleanEv);
+    const cats=(Array.isArray(d.cats)?d.cats:[]).filter(c=>c&&c.id&&c.name).map(cleanCat);
+    const notes=(Array.isArray(d.notes)?d.notes:[]).filter(validNote).map(cleanNote);
+    if(!evs.length&&!cats.length&&!notes.length) throw new Error('gol');
+    if(!confirm(`Import: ${evs.length} evenimente, ${notes.length} notițe. Înlocuiești datele actuale?`)) return;
+    S.events=evs; S.notes=notes; if(cats.length) S.cats=cats; S.hidden=new Set();
+    store.save(); render(); renderSettings(); toast('Importat');
+  }catch(e){toast('Fișier invalid')}
+};
+
+/* ---------- tragere pe calendar: creare / redimensionare / mutare ---------- */
+let drag=null, pending=null, lastDrag=0;
+const tip=$('#tip');
+const cellDate=(x,y)=>{
+  for(const dx of [0,-2,2,-4,4]){ // golurile dintre pătrate nu sunt țintă, deci căutăm și puțin lateral
+    for(const el of document.elementsFromPoint(x+dx,y)){const c=el.closest&&el.closest('.d[data-date]');if(c) return c.dataset.date}
+  }
+  return null;
+};
+function rangeOf(d){
+  if(d.type==='new') return d.anchor<=d.cur?[d.anchor,d.cur]:[d.cur,d.anchor];
+  if(d.type==='rl') return [d.cur<=d.end?d.cur:d.end,d.end];
+  if(d.type==='rr') return [d.start,d.cur>=d.start?d.cur:d.start];
+  const n=diffDays(d.grab,d.cur); return [addDays(d.start,n),addDays(d.end,n)];
+}
+function paint(r){
+  wrap.querySelectorAll('.d[data-date]').forEach(c=>c.classList.toggle('sel',!!r&&c.dataset.date>=r[0]&&c.dataset.date<=r[1]));
+}
+function updDrag(){
+  if(!drag) return;
+  const ds=cellDate(drag.x,drag.y); if(ds) drag.cur=ds;
+  const r=rangeOf(drag);
+  const init=drag.type==='new'?[drag.anchor,drag.anchor]:[drag.start,drag.end];
+  if(r[0]!==init[0]||r[1]!==init[1]) drag.moved=true;
+  if(!drag.moved) return;
+  wrap.classList.add('dragging');
+  paint(r);
+  const n=diffDays(r[0],r[1])+1;
+  tip.textContent=`${fmt(r[0])}${r[1]>r[0]?' → '+fmt(r[1]):''} · ${n} ${n===1?'zi':'zile'}`;
+  tip.hidden=false;
+  tip.style.left=Math.max(6,Math.min(drag.x+14,innerWidth-tip.offsetWidth-6))+'px';
+  tip.style.top=Math.max(6,drag.y-(drag.touch?64:38))+'px';
+}
+function tick(){
+  if(!drag) return;
+  const r=wrap.getBoundingClientRect();
+  const mw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mw'))||60;
+  let sx=0,sy=0;
+  if(drag.x<r.left+mw+24) sx=-12; else if(drag.x>r.right-28) sx=12;
+  if(drag.y<r.top+54) sy=-12; else if(drag.y>r.bottom-40) sy=12;
+  if(sx||sy){wrap.scrollBy(sx,sy);updDrag()}
+  requestAnimationFrame(tick);
+}
+function onMove(e){ if(!drag) return; drag.x=e.clientX; drag.y=e.clientY; updDrag() }
+function onUp(){ endDrag(true) }
+function onCancel(){ endDrag(false) }
+function beginDrag(d,e){
+  drag=Object.assign({x:e.clientX,y:e.clientY,moved:false},d);
+  if(d.id) wrap.querySelectorAll('.bar').forEach(b=>{if(b.dataset.id===d.id) b.classList.add('ghost')});
+  window.addEventListener('pointermove',onMove);
+  window.addEventListener('pointerup',onUp);
+  window.addEventListener('pointercancel',onCancel);
+  requestAnimationFrame(tick);
+}
+function endDrag(apply){
+  window.removeEventListener('pointermove',onMove);
+  window.removeEventListener('pointerup',onUp);
+  window.removeEventListener('pointercancel',onCancel);
+  const d=drag; drag=null;
+  wrap.classList.remove('dragging'); paint(null); tip.hidden=true;
+  wrap.querySelectorAll('.bar.ghost').forEach(b=>b.classList.remove('ghost'));
+  if(!d||!d.moved) return;
+  lastDrag=Date.now();
+  if(!apply) return;
+  const r=rangeOf(d);
+  if(d.type==='new'){openDay(r[0],null,r[1]);return}
+  const ev=S.events.find(x=>x.id===d.id); if(!ev) return;
+  ev.date=r[0]; ev.end=r[1];
+  store.save(); render(); toast('Salvat');
+}
+
+wrap.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button!==0) return;
+  const h=e.target.closest('.h'), bar=e.target.closest('.bar'), cell=e.target.closest('.d[data-date]');
+  if(h&&bar){
+    const ev=S.events.find(x=>x.id===bar.dataset.id); if(!ev) return;
+    e.preventDefault();
+    const left=h.dataset.h==='l';
+    beginDrag({type:left?'rl':'rr',id:ev.id,start:ev.date,end:ev.end,cur:left?ev.date:ev.end,touch:e.pointerType!=='mouse'},e);
+    return;
+  }
+  if(bar){
+    if(e.pointerType!=='mouse') return; // pe touch: atingere = editare
+    const ev=S.events.find(x=>x.id===bar.dataset.id); if(!ev) return;
+    beginDrag({type:'move',id:ev.id,start:ev.date,end:ev.end},e);
+    const g=cellDate(e.clientX,e.clientY)||ev.date; drag.grab=g; drag.cur=g;
+    return;
+  }
+  if(!cell) return;
+  const ds=cell.dataset.date;
+  if(e.pointerType==='mouse'){ beginDrag({type:'new',anchor:ds,cur:ds},e); return }
+  // touch: apăsare lungă pentru a începe selecția
+  const px=e.clientX, py=e.clientY;
+  pending={x:px,y:py,timer:setTimeout(()=>{
+    pending=null;
+    if(navigator.vibrate) navigator.vibrate(15);
+    beginDrag({type:'new',anchor:ds,cur:ds,touch:true},{clientX:px,clientY:py});
+  },420)};
+});
+wrap.addEventListener('pointermove',e=>{
+  if(pending&&Math.hypot(e.clientX-pending.x,e.clientY-pending.y)>10){clearTimeout(pending.timer);pending=null}
+});
+for(const t of ['pointerup','pointercancel']) wrap.addEventListener(t,()=>{if(pending){clearTimeout(pending.timer);pending=null}});
+wrap.addEventListener('touchmove',e=>{ if(drag&&e.cancelable) e.preventDefault() },{passive:false});
+wrap.addEventListener('contextmenu',e=>{ if(drag||pending) e.preventDefault() });
+
+wrap.addEventListener('click',e=>{
+  if(Date.now()-lastDrag<350) return;
+  if(e.target.closest('.h')) return;
+  const bar=e.target.closest('.bar');
+  if(bar){const ev=S.events.find(x=>x.id===bar.dataset.id); if(ev) openDay(ev.date,ev.id); return}
+  const c=e.target.closest('.d[data-date]'); if(c) openDay(c.dataset.date);
+});
+
+/* ---------- bară sus, listă, legendă ---------- */
+const goYear=n=>{S.year=n;render();if(S.view==='cal')wrap.scrollTo(0,0)};
+$('#prev').onclick=()=>goYear(S.year-1);
+$('#next').onclick=()=>goYear(S.year+1);
+const goToday=()=>{S.year=new Date().getFullYear();render();if(S.view==='cal')scrollToToday()};
+$('#today').onclick=goToday; $('#yr').onclick=goToday;
+$('#toggle').onclick=()=>{S.view=S.view==='cal'?'list':'cal';render();if(S.view==='cal')scrollToToday()};
+$('#layoutBtn').onclick=()=>{
+  S.layout=S.layout==='week'?'day':'week'; store.save(); S.view='cal'; render(); scrollToToday();
+  toast(S.layout==='week'?'Zilele săptămânii sus, luna începe sub ziua ei':'Zilele 1–31 sus, data în fiecare pătrat');
+};
+$('#fab').onclick=()=>openDay(defaultDay());
+
+list.addEventListener('click',e=>{
+  const sc=e.target.closest('[data-scope]'), del=e.target.closest('[data-del]'), it=e.target.closest('.it');
+  if(sc){S.scope=sc.dataset.scope;renderList()}
+  else if(del) delEvent(del.dataset.del);
+  else if(it){const ev=S.events.find(x=>x.id===it.dataset.id); if(ev) openDay(ev.date,ev.id)}
+});
+$('#legend').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.all!==undefined){
+    S.hidden=S.hidden.size===0?new Set(S.cats.map(c=>c.id)):new Set();
+  } else {
+    const id=b.dataset.cat;
+    S.hidden.has(id)?S.hidden.delete(id):S.hidden.add(id);
+  }
+  store.save(); render();
+});
+for(const d of dialogs){
+  d.addEventListener('click',e=>{ if(e.target===d||e.target.closest('[data-close]')) d.close() });
+}
+
+applyTheme(document.documentElement.dataset.theme||'light');
+sync.snap=snapshot();
+render();
+scrollToToday();
+paintSync();
+if(sync.cfg) syncNow();
+})();
+</script>
+</body>
+</html>
